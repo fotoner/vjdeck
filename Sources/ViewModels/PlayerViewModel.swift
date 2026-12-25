@@ -61,6 +61,8 @@ final class PlayerViewModel: ObservableObject {
     /// extracted, whether it has an audio track.
     private(set) var mediaHasSound = false
     @Published private(set) var webVideoDownloadState: WebVideoDownloadState = .idle
+    /// The last web video asked for, which `webVideoDownloadState` is about.
+    private(set) var webVideoRequest: WebVideoRequest?
     #if DEBUG
     @Published var debugFrameSourceText: String = ""
     #endif
@@ -570,9 +572,13 @@ final class PlayerViewModel: ObservableObject {
         playlistItemID: UUID? = nil
     ) -> Bool {
         guard permitMediaChangeOrPresentNotice() else { return false }
+        // Asked for again while it downloads: starting over would only take longer.
+        if webVideoDownloadState.isActive, webVideoRequest?.urlString == urlString { return true }
         cancelWebVideoLoad()
         setPendingPlaylistLoad(itemID: playlistItemID, displayTitle: displayTitle)
         let requestID = UUID()
+        webVideoRequest = WebVideoRequest(id: requestID, urlString: urlString, displayTitle: displayTitle,
+                                          playlistItemID: playlistItemID)
         pendingLoadRequestID = requestID
         webVideoRequestID = requestID
         webVideoDownloadState = .validating
@@ -643,6 +649,14 @@ final class PlayerViewModel: ObservableObject {
             }
         }
         return true
+    }
+
+    /// Tries the last web video again, for the playlist entry it came from if there is one.
+    @discardableResult
+    func retryWebVideoLoad() -> Bool {
+        guard let request = webVideoRequest else { return false }
+        return startWebVideoLoad(urlString: request.urlString, displayTitle: request.displayTitle,
+                                 playlistItemID: request.playlistItemID)
     }
 
     func cancelWebVideoLoad() {

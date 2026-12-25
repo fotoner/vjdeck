@@ -31,6 +31,14 @@ enum WebVideoProvider: String, Codable, Sendable {
     case web
 }
 
+/// A web video a deck was asked to load.
+struct WebVideoRequest: Sendable {
+    let id: UUID
+    let urlString: String
+    let displayTitle: String?
+    let playlistItemID: UUID?
+}
+
 enum WebVideoDownloadState: Equatable, Sendable {
     case idle
     case validating

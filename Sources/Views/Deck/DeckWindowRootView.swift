@@ -35,8 +35,6 @@ final class DeckWindowRootView: DeckModelView {
     private var isStillImageShown = false
     private var isLockNoticeShown = false
     private var isHotCueExpanded = false
-    /// The link that was dropped, while its video downloads.
-    private var droppedLink: URL?
     /// The Dual Deck window's content while the deck's parts are there; nil while they are here.
     private weak var partsHost: NSView?
     var hiddenWindow: NSWindow? { didSet { if hiddenWindow == nil { isNew = false } } }
@@ -137,9 +135,7 @@ final class DeckWindowRootView: DeckModelView {
         observe(player.mediaLoadPreflight.$state)
         observe(player.$isMediaChangeBlockedNoticeVisible)
         observe(importModel.$isPresented)
-        player.$webVideoDownloadState
-            .sink { [weak self] in self?.droppedLinkChanged($0) }
-            .store(in: &subscriptions)
+        importModel.follow(player)
         reconcile()
     }
 
@@ -406,15 +402,6 @@ final class DeckWindowRootView: DeckModelView {
         openDropped(url)
         return true
     }
-
-    /// The importer opens when a dropped link's video cannot be downloaded: it says why and can retry.
-    private func droppedLinkChanged(_ state: WebVideoDownloadState) {
-        guard let link = droppedLink, !state.isActive else { return }
-        droppedLink = nil
-        guard case .failed = state else { return }
-        importModel.urlText = link.absoluteString
-        importModel.isPresented = true
-    }
 }
 
 // MARK: - In the Dual Deck Window
@@ -458,9 +445,8 @@ extension DeckWindowRootView: DualDeckGuest {
 
     func openDropped(_ url: URL) {
         guard player.openDropped(url) else { return }
-        // An importer still open, maybe for a link that failed before, would cover what loads now.
-        importModel.isPresented = false
-        if !url.isFileURL { droppedLink = url }
+        // An importer still open would cover the file; for a link it shows the download.
+        if url.isFileURL { importModel.isPresented = false }
     }
 }
 
@@ -525,19 +511,13 @@ extension DeckWindowRootView {
 
 // MARK: - Web importer
 
-/// The web importer's text and whether it shows; the text stays between showings.
-@MainActor
-final class DeckWebVideoImportModel: ObservableObject {
-    @Published var urlText = ""
-    @Published var isPresented = false
-}
-
 private struct DeckWebVideoImportHost: View {
     @ObservedObject var model: DeckWebVideoImportModel
     let player: PlayerViewModel
 
     var body: some View {
-        WebVideoImportView(playerViewModel: player, urlText: $model.urlText, isPresented: $model.isPresented)
+        WebVideoImportView(playerViewModel: player, urlText: $model.urlText, isPresented: $model.isPresented,
+                           onEdit: model.beginEditing)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             .ignoresSafeArea()
     }

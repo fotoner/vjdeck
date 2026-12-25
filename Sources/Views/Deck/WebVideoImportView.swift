@@ -5,6 +5,8 @@ struct WebVideoImportView: View {
     @ObservedObject var playerViewModel: PlayerViewModel
     @Binding var urlText: String
     @Binding var isPresented: Bool
+    /// The link of a failed load is about to be edited.
+    var onEdit: () -> Void = {}
 
     /// Asks the URL field to take the keyboard; the field clears it once it has.
     @State private var urlFieldFocusRequested = false
@@ -135,6 +137,7 @@ struct WebVideoImportView: View {
                     .help(message)
 
                 Button {
+                    onEdit()
                     playerViewModel.cancelWebVideoLoad()
                     Task { @MainActor in
                         await Task.yield()
@@ -208,7 +211,11 @@ struct WebVideoImportView: View {
         let value = urlText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty, !state.isActive else { return }
         urlText = value
-        submittedRequest = playerViewModel.startWebVideoLoad(urlString: value)
+        if case .failed = state, value == playerViewModel.webVideoRequest?.urlString {
+            submittedRequest = playerViewModel.retryWebVideoLoad()
+        } else {
+            submittedRequest = playerViewModel.startWebVideoLoad(urlString: value)
+        }
     }
 
     private static func byteCount(_ value: Int64) -> String {

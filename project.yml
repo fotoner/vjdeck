@@ -400,6 +400,7 @@ targets:
       - path: Sources/Views/Deck/DeckStillImageControlsView.swift
       - path: Sources/Views/Deck/DeckTitleRowView.swift
       - path: Sources/Views/Deck/DeckVideoOverlayView.swift
+      - path: Sources/Views/Deck/DeckWebVideoImportModel.swift
       - path: Sources/Views/Deck/DeckWaveformStripView.swift
       - path: Sources/Views/Deck/HotCuePalette.swift
       - path: Sources/Views/Deck/MediaLoadPreflightView.swift
