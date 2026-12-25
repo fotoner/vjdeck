@@ -39,8 +39,9 @@ final class BeatGrid: Sendable {
     private convenience init?(_ record: BeatGridRecord, bpm: Double, foundTempos: BeatTempos) {
         let doublings = record.tempoDoublings ?? 0
         let factor = pow(2, Double(doublings))
-        self.init(bpm: bpm * factor, beats: Self.beats(record.beats, bars: record.bars, doublings: doublings),
-                  bars: record.bars, tempos: foundTempos.multiplied(by: factor), record: record)
+        let lines = Self.stepped(beats: record.beats, bars: record.bars, doublings: doublings)
+        self.init(bpm: bpm * factor, beats: lines.beats, bars: lines.bars,
+                  tempos: foundTempos.multiplied(by: factor), record: record)
     }
 
     /// Without `tempos` they are worked out from the beats.
@@ -55,12 +56,11 @@ final class BeatGrid: Sendable {
         guard beatInterval > 0 else { return nil }
 
         // A bar starts on the beat nearest it; one that misses every beat is a line of its own.
-        let tolerance = min(0.05, beatInterval / 4)
+        let tolerance = Self.barTolerance(beatInterval: beatInterval)
         var lines = beats.map { (time: $0, startsBar: false) }
         var unmatched: [Double] = []
         for bar in bars {
-            let index = Self.firstIndex(in: beats, atOrAfter: bar - tolerance)
-            if index < beats.count, abs(beats[index] - bar) <= tolerance {
+            if let index = Self.beat(ofBar: bar, in: beats, tolerance: tolerance) {
                 lines[index].startsBar = true
             } else {
                 unmatched.append(bar)
@@ -88,8 +88,9 @@ final class BeatGrid: Sendable {
     }
 
     /// The grid at half or twice its tempo, for a track the analysis heard that way: a beat
-    /// between every two, or every other beat. Steps start from the analysis each time, so
-    /// halving undoes doubling exactly. Nil where `canStepTempo` is false or no grid is left.
+    /// between every two, or every other beat. A bar keeps its number of beats, so there are twice
+    /// or half as many bars too. Steps start from the analysis each time, so halving undoes
+    /// doubling exactly. Nil where `canStepTempo` is false or no grid is left.
     func steppingTempo(doubling: Bool) -> BeatGrid? {
         guard canStepTempo(doubling: doubling), var next = record, let found = next.bpm else { return nil }
         let foundTempos = tempos.multiplied(by: pow(2, -Double(next.tempoDoublings ?? 0)))
@@ -98,15 +99,22 @@ final class BeatGrid: Sendable {
         return BeatGrid(next, bpm: found, foundTempos: foundTempos)
     }
 
-    /// The analysis's beats at 2^`doublings` times their tempo.
-    private static func beats(_ beats: [Double], bars: [Double], doublings: Int) -> [Double] {
-        var beats = cleaned(beats)
-        guard doublings != 0 else { return beats }
-        let bars = cleaned(bars)
-        for _ in 0..<abs(doublings) {
-            beats = doublings > 0 ? doubled(beats) : halved(beats, bars: bars)
+    /// The analysis's beats and bars at 2^`doublings` times their tempo.
+    private static func stepped(beats: [Double], bars: [Double],
+                                doublings: Int) -> (beats: [Double], bars: [Double]) {
+        let found = cleaned(beats)
+        var beats = found, bars = cleaned(bars)
+        if doublings > 0 {
+            for _ in 0..<doublings { beats = doubled(beats) }
+            bars = filled(bars, found: found, beats: beats)
+        } else {
+            for _ in 0..<(-doublings) {
+                let halvedBeats = halved(beats, bars: bars)
+                bars = halvedBars(bars, found: beats, beats: halvedBeats)
+                beats = halvedBeats
+            }
         }
-        return beats
+        return (beats, bars)
     }
 
     /// A beat halfway between every two, except across a break.
@@ -127,20 +135,82 @@ final class BeatGrid: Sendable {
     private static func halved(_ beats: [Double], bars: [Double]) -> [Double] {
         let interval = median(of: beats)
         guard interval > 0 else { return beats }
-        let tolerance = min(0.05, interval / 4)
+        let tolerance = barTolerance(beatInterval: interval)
         var result: [Double] = []
         for run in BeatBreaks.runs(of: beats) {
             var barsOnPhase = [0, 0]
-            for index in run {
-                let bar = firstIndex(in: bars, atOrAfter: beats[index] - tolerance)
-                if bar < bars.count, abs(bars[bar] - beats[index]) <= tolerance {
-                    barsOnPhase[(index - run.lowerBound) % 2] += 1
-                }
+            for index in run where beat(ofBar: beats[index], in: bars, tolerance: tolerance) != nil {
+                barsOnPhase[(index - run.lowerBound) % 2] += 1
             }
             let phase = barsOnPhase[1] > barsOnPhase[0] ? 1 : 0
             result += stride(from: run.lowerBound + phase, to: run.upperBound, by: 2).map { beats[$0] }
         }
         return result
+    }
+
+    /// The bars for `beats`, the `found` ones doubled: as many beats long as the found bars
+    /// usually are, counted anew from each of those. Too few found bars to tell stay as they are.
+    private static func filled(_ bars: [Double], found: [Double], beats: [Double]) -> [Double] {
+        let tolerance = barTolerance(beatInterval: median(of: found))
+        var onBeats: [Int] = []
+        var result: [Double] = []
+        for bar in bars {
+            if let index = beat(ofBar: bar, in: found, tolerance: tolerance) {
+                onBeats.append(index)
+            } else {
+                result.append(bar)
+            }
+        }
+        let lengths = zip(onBeats.dropFirst(), onBeats).map { $0 - $1 }.filter { $0 > 0 }.sorted()
+        guard !lengths.isEmpty else { return bars }
+        let length = lengths[lengths.count / 2]
+
+        // Doubling keeps the found beats' times as they are.
+        let foundBars = Set(onBeats.map { found[$0] })
+        for run in BeatBreaks.runs(of: beats) {
+            guard let first = run.first(where: { foundBars.contains(beats[$0]) }) else { continue }
+            // Beats since a bar started, so that the count comes out even at the run's first bar.
+            var count = (length - (first - run.lowerBound) % length) % length
+            for index in run {
+                if count == length || foundBars.contains(beats[index]) { count = 0 }
+                if count == 0 { result.append(beats[index]) }
+                count += 1
+            }
+        }
+        return result
+    }
+
+    /// Every other bar, for `beats`, the `found` ones halved. Which bar of two starts the longer
+    /// one is not in the analysis: between two breaks it is the half that falls on more of the
+    /// beats left, and the first bar's where both do alike.
+    private static func halvedBars(_ bars: [Double], found: [Double], beats: [Double]) -> [Double] {
+        let foundInterval = median(of: found)
+        guard foundInterval > 0 else { return bars }
+        let tolerance = barTolerance(beatInterval: foundInterval)
+        // Bars split where the beats do; one may lie just before its beat.
+        let runStarts = BeatBreaks.runs(of: found).dropFirst().map { found[$0.lowerBound] - tolerance }
+        var result: [Double] = []
+        var start = 0
+        for end in runStarts.map({ firstIndex(in: bars, atOrAfter: $0) }) + [bars.count] {
+            let halves = [0, 1].map { stride(from: start + $0, to: end, by: 2).map { bars[$0] } }
+            let onBeats = halves.map { half in
+                half.count { beat(ofBar: $0, in: beats, tolerance: tolerance) != nil }
+            }
+            result += onBeats[1] > onBeats[0] ? halves[1] : halves[0]
+            start = end
+        }
+        return result
+    }
+
+    /// How far a bar may lie from the beat it starts on.
+    private static func barTolerance(beatInterval: Double) -> Double {
+        min(0.05, beatInterval / 4)
+    }
+
+    /// The index of the beat `bar` starts on, nil where it misses every beat.
+    private static func beat(ofBar bar: Double, in beats: [Double], tolerance: Double) -> Int? {
+        let index = firstIndex(in: beats, atOrAfter: bar - tolerance)
+        return index < beats.count && abs(beats[index] - bar) <= tolerance ? index : nil
     }
 
     /// How strongly to draw beats and bars, 0…1, when a point covers
