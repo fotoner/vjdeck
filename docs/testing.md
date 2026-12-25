@@ -27,9 +27,16 @@ xcodebuild -project VJDeck.xcodeproj -scheme VJDeck -configuration Release \
   CODE_SIGNING_ALLOWED=NO build
 ```
 
-These are the same preparation, test, and build checks used in CI. Use a separate
-`-derivedDataPath` for concurrent runs and a fresh `-resultBundlePath` if you
-need a saved test result. The full suite runs in both Debug and Release; the
+CI does the same preparation and builds, but on a push or a pull request it only
+builds the tests. To run the full suite there as well, start the workflow by hand on
+a branch of vjdeck/app:
+
+```bash
+gh workflow run clean-build.yml -R vjdeck/app --ref main
+```
+
+Use a separate `-derivedDataPath` for concurrent runs and a fresh
+`-resultBundlePath` if you need a saved test result. The full suite runs in both Debug and Release; the
 Release build also checks the app target. See
 [the regression matrix](../Tests/REGRESSION_MATRIX.md) for playback and sync
 coverage. FFmpeg and dav1d are built, and their source pins tested, in

@@ -1,5 +1,7 @@
 name: Clean build
 
+# A push or a PR builds the app and the tests without running them. The full test suite runs when this
+# is started by hand, before a release: gh workflow run clean-build.yml -R vjdeck/app --ref main
 on:
   push:
   pull_request:
@@ -7,9 +9,10 @@ on:
   workflow_dispatch:
 
 # Xcode 27 runners are scarce: only the newest commit of a branch or PR takes one. Closing a PR
-# stops its run, since a merge starts the same one on main.
+# stops its run, since a merge starts the same one on main. The event is in the group so that a push
+# to main does not stop a full test run there.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -18,6 +21,7 @@ jobs:
     runs-on: xcode-27
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+      TEST_ACTION: ${{ github.event_name == 'workflow_dispatch' && 'test' || 'build-for-testing' }}
     steps:
       - uses: actions/checkout@v4
       - name: Verify CI toolchain
@@ -46,16 +50,16 @@ jobs:
         run: Tests/Scripts/update-psl-tests.sh
       - name: Generate Xcode project
         run: xcodegen generate
-      - name: Debug tests
+      - name: Debug tests (only built on a push or a PR)
         run: |
           xcodebuild -project VJDeck.xcodeproj -scheme VJDeck -configuration Debug \
             -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/VJDeck-DerivedData" \
-            -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
-      - name: Release tests
+            -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO "$TEST_ACTION"
+      - name: Release tests (only built on a push or a PR)
         run: |
           xcodebuild -project VJDeck.xcodeproj -scheme VJDeck -configuration Release \
             -destination 'platform=macOS,arch=arm64' -derivedDataPath "$RUNNER_TEMP/VJDeck-DerivedData" \
-            -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
+            -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO "$TEST_ACTION"
       - name: Release app build
         run: |
           xcodebuild -project VJDeck.xcodeproj -scheme VJDeck -configuration Release \
