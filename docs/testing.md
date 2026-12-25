@@ -1,10 +1,13 @@
 # Testing
 
-In a pull request, run the full suite only after the final review, right before
-the merge. Until then, run only the tests for a change that affects other
-features. See [Tests in a pull request](../CONTRIBUTING.md#tests-in-a-pull-request).
+In a pull request, run only the tests that cover what the change affects and the
+tests it adds. The full suite runs right before a release, and a failure is fixed
+before the release goes out. See [Tests](../CONTRIBUTING.md#tests).
 
-Start in a clean checkout on Apple Silicon with the requirements in
+To run single test classes, add `-only-testing:VJDeckTests/<class>` (once per
+class) to a `test` command below.
+
+For the full suite, start in a clean checkout on Apple Silicon with the requirements in
 [README.md](../README.md#빌드). Run from the repository root:
 
 ```bash

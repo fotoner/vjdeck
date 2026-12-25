@@ -8,8 +8,8 @@ FFmpeg build from [vjdeck/ffmpeg](https://github.com/vjdeck/ffmpeg) releases int
 ignored `.ffmpeg/`, and pinned yt-dlp and Deno binaries and their licenses into
 ignored `.web-tools/`. The Syphon binaries are tracked in `Frameworks/`.
 
-Run the full test suite only once the final review is done, right before the
-merge; see [Tests in a pull request](#tests-in-a-pull-request). If you edit
+In a pull request, run only the tests the change affects and the ones it adds;
+the full test suite runs right before a release. See [Tests](#tests). If you edit
 `project.yml`, run `xcodegen generate` and include the generated
 `VJDeck.xcodeproj` changes in the same commit. Do not commit `.ffmpeg/`,
 `.web-tools/`, `.build/`, or other local build products.
@@ -28,7 +28,7 @@ For the step-by-step Korean release procedure and failure recovery commands,
 see [the release guide](docs/release-guide.ko.md).
 
 To publish a release, add a `## [VERSION]` section to `CHANGELOG.md`, merge it,
-and run `scripts/release.sh patch|minor|major|VERSION` from a clean `main` that
+run the full test suite (see [Tests](#tests)), and run `scripts/release.sh patch|minor|major|VERSION` from a clean `main` that
 matches `origin/main` (`--dry-run` previews it). The script bumps
 `Resources/Info.plist`, builds and ad-hoc signs the Release app, pushes the
 `Bump version to vVERSION` commit and tag, and uploads `VJDeck.dmg`,
@@ -93,22 +93,28 @@ version that checks `vjdeck/app`; later releases are published only to
 `vjdeck/app`. Never delete that v1.9.0 release or create a repository at the
 old path, or those copies stop receiving updates.
 
-## Tests in a pull request
+## Tests
 
-- Do not run the full test suite before the maintainer's final review is
-  finished. Run it right before the merge, on the commit that will be merged
-  (after the rebase onto `main`), with the commands in
-  [docs/testing.md](docs/testing.md).
-- If a change affects other features, run only the tests for that change ahead of
-  time, with `-only-testing:VJDeckTests/<class>`.
-- If the full suite fails, fix it, run the tests for the fix, have the fix
-  reviewed, and run the full suite again before merging.
+In a pull request:
+
+- Run only the tests that cover what the change affects and the tests it adds,
+  with `-only-testing:VJDeckTests/<class>`. Do not run the full test suite.
+- If the code changes afterwards, in a review fix for example, run the tests for
+  that change again before the merge.
 - Every pull request body has the test checklist from the
   [pull request template](.github/PULL_REQUEST_TEMPLATE.md). GitHub fills it in on
-  the web; with `gh pr create --body`, copy it in. Check the full suite box only
-  after the run, with its commit and result. Do not merge while it is unchecked.
+  the web; with `gh pr create --body`, copy it in. Check the box only after the
+  run, with the classes and the result. Do not merge while it is unchecked.
 
-CI runs the full suite on every push by itself; it does not replace this run.
+Before a release, betas included:
+
+- Run the full test suite right before publishing, on the commit that will be
+  released, with the commands in [docs/testing.md](docs/testing.md).
+- If it fails, do not release. Fix it in a pull request, then run the full suite
+  again on the new commit, and release once it passes.
+
+CI runs the full suite on every push by itself; it does not replace the run before
+a release.
 
 ## Beta features
 
