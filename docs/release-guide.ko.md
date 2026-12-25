@@ -77,6 +77,12 @@ git status --short
 
 `git status --short`에 출력이 없어야 합니다. 이 커밋에서 [testing.md](testing.md)의 명령으로 Debug와 Release 전체 테스트를 돌립니다.
 
+CI는 푸시와 PR에서 테스트를 빌드만 하고 돌리지 않습니다. 다른 환경에서도 확인하려면 CI의 전체 테스트를 직접 시작합니다. 이 결과가 로컬 전체 테스트를 대신하지는 않습니다.
+
+```bash
+gh workflow run clean-build.yml -R vjdeck/app --ref main
+```
+
 실패한 테스트가 있으면 릴리스하지 않습니다. PR로 고쳐 `main`에 병합한 뒤 새 커밋에서 전체 테스트를 다시 돌리고, 모두 통과하면 배포합니다. `scripts/release.sh`는 테스트를 돌리거나 결과를 확인하지 않습니다.
 
 ## 미리보기와 실제 배포

@@ -113,8 +113,10 @@ Before a release, betas included:
 - If it fails, do not release. Fix it in a pull request, then run the full suite
   again on the new commit, and release once it passes.
 
-CI runs the full suite on every push by itself; it does not replace the run before
-a release.
+CI does not run the tests on a push or a pull request: it builds the app and the
+tests and runs the release script checks. Started by hand, it runs the full suite
+too (see [docs/testing.md](docs/testing.md)); that does not replace the run before a
+release.
 
 ## Beta features
 
