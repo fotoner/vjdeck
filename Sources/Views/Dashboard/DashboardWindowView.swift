@@ -121,7 +121,11 @@ final class DashboardWindowView: HeaderMovedWindowView, NSMenuItemValidation {
         if model.isEditing { strip.updateValues() }
     }
 
-    private var isShown: Bool { window?.occlusionState.contains(.visible) ?? false }
+    /// A window that has just closed still counts as visible in its occlusion state for some milliseconds.
+    private var isShown: Bool {
+        guard let window else { return false }
+        return window.isVisible && window.occlusionState.contains(.visible)
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()

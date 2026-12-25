@@ -87,8 +87,10 @@ final class WindowHeaderViewTests: XCTestCase {
         return subjects
     }
 
-    /// Never shown, in the middle of the screen, where nothing is near enough to snap to.
+    /// Never shown, in the middle of the screen, where nothing is near enough to snap to: also on
+    /// CI's 1024 pt wide screen, where Master Output at its own width ends close to the edges.
     private func place(_ view: NSView) -> NSWindow {
+        view.setFrameSize(NSSize(width: min(view.frame.width, 900), height: view.frame.height))
         let window = NSWindow(contentRect: view.frame, styleMask: [.titled, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false

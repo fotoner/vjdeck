@@ -896,6 +896,13 @@ final class DashboardWindowTests: DashboardTestCase {
     func testAClosedWindowDoesNoWork() async throws {
         setChain([FXInstance(.blur)])
         let knob = addShown(.knob, [DashboardLink(target: radius(), from: 0, to: 0.1)], at: .init(x: 0, y: 0))
+        // Once it counts as visible, it goes on doing so for some milliseconds after it closed. That
+        // comes as an event, and not at all with the display asleep.
+        let deadline = Date().addingTimeInterval(1)
+        while !window.occlusionState.contains(.visible), Date() < deadline {
+            let event = NSApplication.shared.nextEvent(matching: .any, until: Date().addingTimeInterval(0.01), inMode: .default, dequeue: true)
+            if let event { NSApp.sendEvent(event) }
+        }
         window.close()
         await nextTurn()
         let before = try controlView(knob).look.value
