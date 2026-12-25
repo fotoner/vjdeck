@@ -109,6 +109,24 @@ final class CueListModel {
     var isOnItsSource: Bool { timecode.source == list.source }
     /// Whether the list's time goes on now.
     var isMoving: Bool { isOnItsSource && (list.source == .timeOfDay || timecode.isRunning) }
+    /// The decks whose file is there for a cue still to come: opened ahead for a Play cue that runs
+    /// soon, or put there by a cue that ran, for a later one that plays what the deck has.
+    var decksWithCueFiles: Set<Int> {
+        guard isOnItsSource else { return [] }
+        var decks: Set<Int> = []
+        var filled: Set<Int> = []
+        for timed in cues {
+            let cue = timed.cue
+            guard case .deck(let number) = cue.target else { continue }
+            if readiness[cue.id] != nil { decks.insert(number) }
+            if cue.kind.usesFile, cue.file != nil {
+                if progress.marks[cue.id] == .ran { filled.insert(number) }
+            } else if cue.kind == .play || cue.kind == .hotCue, progress.isWaiting(timed), filled.contains(number) {
+                decks.insert(number)
+            }
+        }
+        return decks
+    }
     /// The next cues to run, all of one time.
     var next: [TimedCue] { isOnItsSource ? progress.next(in: cues) : [] }
 

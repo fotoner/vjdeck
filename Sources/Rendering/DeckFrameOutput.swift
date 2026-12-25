@@ -268,6 +268,13 @@ final class DeckFrameOutput: @unchecked Sendable {
         if !holdsPicture { renderer?.releaseStillImageResources() }
     }
 
+    /// Whether the load's file has a picture: its own, not one held from the file before.
+    func hasPicture(ofLoad loadID: Int) -> Bool {
+        renderStateLock.lock()
+        defer { renderStateLock.unlock() }
+        return latestPixelBuffer != nil && renderState.loadID == loadID
+    }
+
     /// The file that was to replace the picture did not open.
     func clearHeldPicture() {
         updateRenderState { state in

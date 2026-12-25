@@ -57,6 +57,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         restoreWindows()
         hasRestoredWindows = true
         importPresetFiles([])
+        startAgentSocket()
+    }
+
+    private var agentSocket: AgentSocketServer?
+
+    /// Only an app launched with a socket path takes commands from agents.
+    private func startAgentSocket() {
+        guard BetaFeature.agentCLI.isEnabled,
+              let path = ProcessInfo.processInfo.environment[AgentSocketServer.environmentKey], !path.isEmpty else {
+            return
+        }
+        let commands = AgentCommands(
+            playlists: .shared, master: MasterOutputWindowController.shared.viewModel,
+            syncState: { Self.deckRoot($0)?.deck.sync.state }, cueDecks: { CueListModel.shared.decksWithCueFiles }
+        )
+        let socket = AgentSocketServer(path: path) { await commands.respond(to: $0) }
+        do {
+            try socket.start()
+            agentSocket = socket
+            print("[Agent] Listening on \(path)")
+        } catch {
+            print("[Agent] The socket could not open: \(error)")
+        }
     }
 
     private var fxSubscription: AnyCancellable?
@@ -172,6 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         AppTermination.begin()
+        agentSocket?.stop()
         Self.saveDecks(atQuit: true)
         MiniDeckWindows.save()
         PlaylistWindowController.shared.saveState()

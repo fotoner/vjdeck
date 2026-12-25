@@ -505,6 +505,7 @@ final class CueListModelTests: XCTestCase {
         XCTAssertEqual(stage.loads, ["first"])
         model.refreshForTesting()
         XCTAssertEqual(model.readiness, [id("first"): .ready])
+        XCTAssertEqual(model.decksWithCueFiles, [1])
         pass(5)
         XCTAssertEqual(stage.loads, ["first", "other deck"], "the first deck is still to play its first file")
         pass(5)
@@ -517,6 +518,24 @@ final class CueListModelTests: XCTestCase {
         timecode.locate(to: Timecode(seconds: 15, rate: .fps60))
         XCTAssertEqual(stage.loads.last, "other deck")
         XCTAssertEqual(stage.loads.dropLast().last, "first")
+    }
+
+    func testADeckKeepsTheFileALaterCuePlays() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4")
+        try Data().write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let cueFile = try CueFile(url: file)
+        add("load", at: 5) { $0.setKind(.load); $0.file = cueFile }
+        add("load again", at: 40) { $0.setKind(.load); $0.file = cueFile }
+        add("play", at: 60)
+        add("by hand", at: 60) { $0.setTarget(.deck(2)) }
+        timecode.togglePlayPause()
+        pass(4)
+        XCTAssertEqual(model.decksWithCueFiles, [], "nothing is there yet")
+        pass(2)
+        XCTAssertEqual(model.decksWithCueFiles, [1], "long before it plays; deck 2 has no file from a cue")
+        pass(55)
+        XCTAssertEqual(model.decksWithCueFiles, [], "it played")
     }
 
     func testWhatStillRunsBeforeAFileIsToldWithIt() throws {

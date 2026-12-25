@@ -136,6 +136,8 @@ final class PlayerViewModel: ObservableObject {
     @Published var syphonInputServerName: String?
     var syphonInputServerUUID: String?
     private(set) var fxChain = FXChain()
+    /// What the renderer has: the chain that runs and the one that waits for a beat, none with FX disabled.
+    private(set) var drawnFX = FXChainTurn()
     /// The sound its effects react to (#131), set by `FXAudioModel`.
     nonisolated let fxAudio = FXAudioListener()
     @Published private(set) var hasActiveFX = false
@@ -565,6 +567,55 @@ final class PlayerViewModel: ObservableObject {
         return true
     }
 
+    /// Media is on its way in: downloading, waiting for the long-video confirmation, or loading up to
+    /// its first frame.
+    var isChangingMedia: Bool {
+        if mediaLoadPreflight.isActive || pendingLoadRequestID != nil { return true }
+        guard let load = currentLoadID() else { return false }
+        return !hasFrame(ofLoad: load)
+    }
+
+    private func hasFrame(ofLoad loadID: Int) -> Bool {
+        isVideoLoaded && frameOutput.hasPicture(ofLoad: loadID)
+    }
+
+    /// Loads media whose length the caller has checked, skipping the check that would ask the person
+    /// at the deck. `check` runs after the last look at the disk, right before the deck gives up what it
+    /// has, and stops the load by throwing. Nobody sees the deck, so it does not hold its old picture,
+    /// and the media stays paused also with Play on Load. Returns the load to follow with
+    /// `checkedLoadProgress(_:)`.
+    func loadCheckedMedia(url: URL, displayTitle: String?, playlistItemID: UUID?, check: () throws -> Void) throws -> Int? {
+        let mediaKind = MediaFileSupport.kind(for: url)
+        let cacheLease = WebVideoCache.shared.acquireLease(for: url)
+        do {
+            try check()
+        } catch {
+            if let cacheLease { WebVideoCache.shared.releaseLease(cacheLease) }
+            throw error
+        }
+        cancelWebVideoLoad()
+        pendingLoadRequestID = nil
+        setPendingPlaylistLoad(itemID: playlistItemID, displayTitle: displayTitle)
+        performVideoLoad(url: url, displayTitle: displayTitle, mediaKind: mediaKind, preacquiredCacheLease: cacheLease,
+                         holdsPicture: false, allowsPlayOnLoad: false)
+        return currentLoadID()
+    }
+
+    enum CheckedLoadProgress {
+        case loading
+        /// The deck has this load's first frame.
+        case shown
+        case failed
+        /// Another load or a live input took the deck.
+        case replaced
+    }
+
+    func checkedLoadProgress(_ loadID: Int) -> CheckedLoadProgress {
+        guard let current = currentLoadID() else { return isLiveExternalInputActive ? .replaced : .failed }
+        guard current == loadID else { return .replaced }
+        return hasFrame(ofLoad: loadID) ? .shown : .loading
+    }
+
     @discardableResult
     func startWebVideoLoad(
         urlString: String,
@@ -777,17 +828,19 @@ final class PlayerViewModel: ObservableObject {
     private func performVideoLoad(
         url: URL,
         displayTitle: String?,
+        mediaKind knownKind: MediaKind? = nil,
         preacquiredCacheLease: WebVideoCacheLease? = nil,
         webSourceURL: URL? = nil,
         holdsPicture: Bool,
         allowsPlayOnLoad: Bool
     ) {
+        // A caller that knows the kind has looked at the disk, for the lease too.
         let loadCacheLease = preacquiredCacheLease
-            ?? WebVideoCache.shared.acquireLease(for: url)
+            ?? (knownKind == nil ? WebVideoCache.shared.acquireLease(for: url) : nil)
         if let loadCacheLease {
             mediaCacheLeases[loadCacheLease.id] = loadCacheLease
         }
-        let mediaKind = MediaFileSupport.kind(for: url)
+        let mediaKind = knownKind ?? MediaFileSupport.kind(for: url)
         disconnectSyphonInput()
         disconnectBrowserInput()
         pdfPageTask?.cancel()
@@ -2240,7 +2293,9 @@ final class PlayerViewModel: ObservableObject {
         let chain = isFXDisabled ? FXChain() : fxChain
         let active = !chain.steps.isEmpty
         if hasActiveFX != active { hasActiveFX = active }
-        frameOutput.setFXChain(chain, next: isFXDisabled ? nil : next)
+        let next = isFXDisabled ? nil : next
+        drawnFX = FXChainTurn(chain, next: next)
+        frameOutput.setFXChain(chain, next: next)
     }
 
     /// Lets other decks' effects (Displace) read this deck as Deck `number`,

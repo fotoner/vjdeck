@@ -5,6 +5,8 @@ import Foundation
 /// Taking a case out, and with it the checks that no longer compile, makes the feature final.
 enum BetaFeature {
     case dualDeck
+    /// The socket `vjdeckctl` talks to (`AgentSocketServer`).
+    case agentCLI
 
     var isEnabled: Bool { Self.areEnabled }
 

@@ -308,6 +308,39 @@ final class PlaylistViewModel: ObservableObject {
         return playlist.id
     }
 
+    enum AddPlaylistError: Error {
+        case readOnly
+        case notSaved
+    }
+
+    /// Adds a finished playlist at the top level without selecting it. It is written to disk first and
+    /// joins the library only once that worked, so a failure changes nothing. A name taken anywhere,
+    /// in a group too, gets a number, so the new playlist's name is its own.
+    func addPlaylist(named baseName: String, items: [PlaylistItem]) throws -> Playlist {
+        guard isPersistenceEnabled, !isLibraryReadOnly else { throw AddPlaylistError.readOnly }
+        var name = baseName
+        var suffix = 2
+        while isPlaylistNameTaken(name)
+            || library.playlists.values.contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+            name = "\(baseName) \(suffix)"
+            suffix += 1
+        }
+        let playlist = Playlist(name: name, items: items)
+        var updated = library
+        updated.playlists[playlist.id] = playlist
+        updated.sidebarItems.append(.playlist(playlist.id))
+        updated.ensureHistoryStructure()
+
+        // Saves start on the main thread, so none can slip in between and overwrite this one.
+        PlaylistStore.flushPendingWrites()
+        guard PlaylistStore.saveImmediately(updated) else { throw AddPlaylistError.notSaved }
+        // An earlier save that failed is reported later; this one replaced it.
+        latestSaveGeneration &+= 1
+        library = updated
+        refreshAllPlaylist()
+        return playlist
+    }
+
     /// Create a playlist inside a group.
     @discardableResult
     func createPlaylist(name: String, inGroup groupID: UUID) -> UUID? {

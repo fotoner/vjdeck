@@ -277,6 +277,12 @@ OSC를 사용하려면 설정의 **Mapping → OSC Input**에서 **Receive OSC**
 
 설정은 덱 사이에 공유됩니다. Syphon 기본 이름은 `VJDeck`, 재생 프레임 캐시는 **500 MB**, 오디오 피크 노멀라이즈와 Master Tempo는 기본적으로 켜져 있습니다. 덱과 Master Output의 배경은 기본이 **Transparent**(투명)이고 **Black**으로 바꿀 수 있습니다. Master Output 기본값은 **1080p / 60 fps**이며 720p·480p와 30·24 fps도 선택할 수 있습니다.
 
+### 에이전트 명령줄 도구
+
+**베타 버전에만 있는 기능입니다.** 정식 버전에는 나오지 않습니다.
+
+AI 에이전트가 `vjdeckctl` 명령으로 플레이리스트와 덱 상태를 읽고, 새 플레이리스트를 만들고, 관객에게 보이지 않는 덱에 영상을 올려 둘 수 있습니다. 재생과 크로스페이드는 하지 않습니다. 환경 변수 `VJDECK_AGENT_SOCKET`에 소켓 파일의 절대 경로를 주고 실행한 앱에만 연결됩니다. 명령은 `Tools/AgentCLI/build.sh`로 빌드하고, 사용법은 [Tools/AgentCLI/SKILL.md](Tools/AgentCLI/SKILL.md)를 참고하세요.
+
 ## 빌드
 
 소스에서 빌드하려면 Apple Silicon Mac(arm64), Xcode **27.3 이상**(그 Xcode가 지원하는 macOS), [XcodeGen](https://github.com/yonaskolb/XcodeGen) **2.40 이상**이 필요합니다. 빌드한 앱은 macOS 15.4 이상에서 실행됩니다. 최초 준비에는 웹 영상 도구 다운로드를 위한 네트워크 연결이 필요합니다.

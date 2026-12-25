@@ -541,6 +541,8 @@ final class MasterOutputViewModel: ObservableObject {
     @Published private(set) var isFXDisabled = false
     /// What the renderers run.
     private var drawnFXChain: FXChain { isFXDisabled ? FXChain() : fxChain }
+    /// That, with the chain that waits for a beat.
+    private(set) var drawnFX = FXChainTurn()
     /// The sound its effects react to (#131), set by `FXAudioModel`.
     nonisolated let fxAudio = FXAudioListener()
 
@@ -572,7 +574,9 @@ final class MasterOutputViewModel: ObservableObject {
         let next = isFXDisabled ? nil : next
         let active = !chain.steps.isEmpty
         if hasActiveFX != active { hasActiveFX = active }
-        updateRenderState { $0.fx = FXChainTurn(chain, next: next) }
+        let turn = FXChainTurn(chain, next: next)
+        drawnFX = turn
+        updateRenderState { $0.fx = turn }
         // Past its moment, frames already run the next one.
         let running = if let next, next.moment.hasBegun { next.chain } else { chain }
         for renderer in fxRenderers { renderer.value?.prepareFX(for: running) }
@@ -696,6 +700,9 @@ final class MasterOutputViewModel: ObservableObject {
         waitingLayers = [:]
         if let nextLayers { applyLayerStack(nextLayers.stack, debounceSave: false) }
     }
+
+    /// The layers once those that wait have changed; nil when none waits.
+    var nextLayerStack: MasterLayerStack? { nextLayers?.stack }
 
     /// `stack` once the waiting layers have changed; nil when none waits.
     private func layersAfterWait(from stack: MasterLayerStack, decks: [Int: PlayerViewModel]) -> NextLayers? {
