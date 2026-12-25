@@ -258,7 +258,91 @@ final class BeatGridTempoStepTests: XCTestCase {
         let halved = try XCTUnwrap(grid.steppingTempo(doubling: false))
         XCTAssertEqual(halved.bpm, 60)
         XCTAssertEqual(halved.times, Array(stride(from: 0.5, through: 7.5, by: 1.0)))
-        XCTAssertEqual(halved.startsBar.filter { $0 }.count, 4, "every bar is still on a beat")
+        XCTAssertEqual(Self.bars(of: halved), [0.5, 4.5], "every other bar, still on a beat")
+    }
+
+    private static func bars(of grid: BeatGrid) -> [Double] {
+        zip(grid.times, grid.startsBar).filter(\.1).map(\.0)
+    }
+
+    func testABarKeepsItsNumberOfBeats() throws {
+        // 4/4 with a beat before the first bar and three after the last.
+        let beats = (0..<32).map { Double($0) }
+        let bars = stride(from: 1.0, to: 32, by: 4).map { $0 }
+        let grid = try XCTUnwrap(BeatGrid(Self.record(bpm: 80, beats: beats, bars: bars)))
+
+        let doubled = try XCTUnwrap(grid.steppingTempo(doubling: true))
+        XCTAssertEqual(Self.bars(of: doubled), Array(stride(from: 1.0, through: 31, by: 2)))
+        XCTAssertEqual(doubled.barInterval, 2)
+        XCTAssertEqual(doubled.times.count, doubled.beats.count, "new bars add no lines")
+
+        let halved = try XCTUnwrap(grid.steppingTempo(doubling: false))
+        XCTAssertEqual(Self.bars(of: halved), [1, 9, 17, 25])
+        XCTAssertEqual(halved.barInterval, 8)
+
+        for step in [doubled, halved] {
+            let numbers = try XCTUnwrap(BeatMap(step)).numbers
+            XCTAssertTrue(zip(numbers.dropFirst(), numbers).allSatisfy { $0 - $1 == 1 }, "no beat is skipped")
+        }
+        XCTAssertEqual(Self.bars(of: try XCTUnwrap(doubled.steppingTempo(doubling: false))), bars)
+        XCTAssertEqual(Self.bars(of: try XCTUnwrap(halved.steppingTempo(doubling: true))), bars)
+    }
+
+    func testBarsAreCountedBackBeforeTheFirstFoundBar() throws {
+        let beats = (0..<16).map { Double($0) }
+        for (lead, first) in [(2, 0.0), (3, 1.0)] {
+            let bars = stride(from: Double(lead), to: 16, by: 4).map { $0 }
+            let grid = try XCTUnwrap(BeatGrid(Self.record(bpm: 80, beats: beats, bars: bars)))
+            let doubled = try XCTUnwrap(grid.steppingTempo(doubling: true))
+            XCTAssertEqual(Self.bars(of: doubled), Array(stride(from: first, through: 15, by: 2)))
+        }
+    }
+
+    func testBarsOfTwoStepsKeepTheirNumberOfBeats() throws {
+        let beats = (0..<64).map { Double($0) }
+        let bars = stride(from: 0.0, to: 64, by: 4).map { $0 }
+        let slow = try XCTUnwrap(BeatGrid(Self.record(bpm: 60, beats: beats, bars: bars)))
+        let fourfold = try XCTUnwrap(slow.steppingTempo(doubling: true)?.steppingTempo(doubling: true))
+        XCTAssertEqual(Self.bars(of: fourfold), Array(stride(from: 0.0, through: 63, by: 1)))
+        let fast = try XCTUnwrap(BeatGrid(Self.record(bpm: 240, beats: beats, bars: bars)))
+        let quarter = try XCTUnwrap(fast.steppingTempo(doubling: false)?.steppingTempo(doubling: false))
+        XCTAssertEqual(Self.bars(of: quarter), [0, 16, 32, 48])
+    }
+
+    func testBarsOfThreeBeatsStayOnBeats() throws {
+        let beats = (0..<24).map { Double($0) }
+        let bars = stride(from: 1.0, to: 24, by: 3).map { $0 }
+        let grid = try XCTUnwrap(BeatGrid(Self.record(bpm: 120, beats: beats, bars: bars)))
+        let doubled = try XCTUnwrap(grid.steppingTempo(doubling: true))
+        XCTAssertEqual(Self.bars(of: doubled), Array(stride(from: 1.0, through: 23, by: 1.5)))
+        let halved = try XCTUnwrap(grid.steppingTempo(doubling: false))
+        // The even beats are left: the bars on odd ones go.
+        XCTAssertEqual(Self.bars(of: halved), [4, 10, 16, 22])
+        XCTAssertEqual(halved.times, halved.beats)
+    }
+
+    func testBarsCountAnewAfterABreakAndFromEachFoundBar() throws {
+        // A break from 7 to 20, and a bar of five beats from 24.
+        let beats = (Array(0..<8) + Array(20..<41)).map { Double($0) }
+        let bars: [Double] = [0, 4, 20, 24, 29, 33, 37]
+        let grid = try XCTUnwrap(BeatGrid(Self.record(bpm: 120, beats: beats, bars: bars)))
+        let doubled = try XCTUnwrap(grid.steppingTempo(doubling: true))
+        XCTAssertEqual(Self.bars(of: doubled), [0, 2, 4, 6, 20, 22, 24, 26, 28, 29, 31, 33, 35, 37, 39])
+        let evenBars = try XCTUnwrap(BeatGrid(Self.record(bpm: 120, beats: beats, bars: [0, 4, 21, 25, 29, 33, 37])))
+        let halved = try XCTUnwrap(evenBars.steppingTempo(doubling: false))
+        XCTAssertEqual(Self.bars(of: halved), [0, 21, 29, 37])
+    }
+
+    func testBarsBesideTheirBeatsAndALoneBar() throws {
+        let beats = (0..<16).map { Double($0) }
+        // Within reach of their beats, and 9.3 of none.
+        let grid = try XCTUnwrap(BeatGrid(Self.record(bpm: 120, beats: beats, bars: [0.03, 3.97, 8.02, 9.3, 12])))
+        let doubled = try XCTUnwrap(grid.steppingTempo(doubling: true))
+        XCTAssertEqual(Self.bars(of: doubled), [0, 2, 4, 6, 8, 9.3, 10, 12, 14])
+
+        let lone = try XCTUnwrap(BeatGrid(Self.record(bpm: 120, beats: beats, bars: [4])))
+        XCTAssertEqual(Self.bars(of: try XCTUnwrap(lone.steppingTempo(doubling: true))), [])
+        XCTAssertEqual(Self.bars(of: try XCTUnwrap(lone.steppingTempo(doubling: false))), [])
     }
 
     func testABreakIsNotFilledOrCountedAcross() throws {
